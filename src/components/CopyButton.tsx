@@ -1,14 +1,24 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactElement } from "react";
+import { copyToClipboard } from "../lib/clipboard";
 
 interface CopyButtonProps {
+  /** プレーンテキストとしてコピーする内容(html指定時は貼り先が書式非対応の場合の代替) */
   text: string;
+  /**
+   * 指定時は書式付き(text/html)でもコピーする。
+   * 呼び出し側でサニタイズ済みのHTMLのみを渡すこと。
+   */
+  html?: string;
+  label?: string;
   disabled?: boolean;
 }
 
 /** クリップボードへのコピーと完了フィードバック */
 export function CopyButton({
   text,
+  html,
+  label = "コピー",
   disabled = false,
 }: CopyButtonProps): ReactElement {
   const [feedback, setFeedback] = useState<"idle" | "copied" | "failed">(
@@ -29,8 +39,7 @@ export function CopyButton({
   };
 
   const handleCopy = (): void => {
-    void navigator.clipboard
-      .writeText(text)
+    void copyToClipboard(text, html)
       .then(() => showFeedback("copied"))
       .catch(() => showFeedback("failed"));
   };
@@ -46,7 +55,7 @@ export function CopyButton({
         ? "✓ コピーしました"
         : feedback === "failed"
           ? "コピー失敗"
-          : "コピー"}
+          : label}
     </button>
   );
 }

@@ -1,6 +1,7 @@
 import DOMPurify from "dompurify";
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
+import { CopyButton } from "../components/CopyButton";
 import { FileDrop } from "../components/FileDrop";
 import { ToolStatus } from "../components/ToolStatus";
 import { useAsyncTask } from "../hooks/useAsyncTask";
@@ -119,6 +120,25 @@ export function MarkdownConvertTool(): ReactElement {
             }}
           />
         </div>
+      </div>
+      <div className="space-y-1">
+        <div className="flex flex-wrap items-center gap-3">
+          <CopyButton
+            text={markdown}
+            html={previewHtml}
+            label="書式付きでコピー(note等に貼る用)"
+            disabled={markdown.trim() === "" || previewHtml.trim() === ""}
+          />
+          <CopyButton
+            text={previewHtml}
+            label="HTMLソースをコピー"
+            disabled={markdown.trim() === ""}
+          />
+        </div>
+        <p className="text-xs text-muted">
+          ※
+          noteは表に非対応、見出しは大・小の2段階のため、表や###以下の見出しは崩れることがあります
+        </p>
       </div>
       <label className="flex items-center gap-2 text-sm text-ink">
         出力ファイル名
