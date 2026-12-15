@@ -28,6 +28,7 @@ import {
   WebpConvertTool,
   WordToMarkdownTool,
 } from "./lazyToolComponents";
+import { GIF_MAKER_TOOL_ID } from "./toolIds";
 
 export type ToolCategory =
   "画像" | "LINEスタンプ" | "ドキュメント" | "Web制作" | "リファレンス";
@@ -102,7 +103,7 @@ export const TOOL_DEFINITIONS: readonly ToolDefinition[] = [
     component: PixelArtTool,
   },
   {
-    id: "gif-maker",
+    id: GIF_MAKER_TOOL_ID,
     name: "GIFメーカー",
     description:
       "複数の画像をコマ送りのアニメーションGIFにします(表示時間・ループ・透過を指定)",

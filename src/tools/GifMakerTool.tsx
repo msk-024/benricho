@@ -1,4 +1,3 @@
-import { useState } from "react";
 import type { ReactElement } from "react";
 import { CHECKER_PATTERN_CLASS } from "../components/checkerBackground";
 import { DownloadList, type DownloadItem } from "../components/DownloadList";
@@ -6,7 +5,8 @@ import { FileDrop } from "../components/FileDrop";
 import { FileOrderList } from "../components/FileOrderList";
 import { LabeledSlider } from "../components/LabeledSlider";
 import { ToolStatus } from "../components/ToolStatus";
-import { useAsyncTask } from "../hooks/useAsyncTask";
+import { toErrorMessage } from "../hooks/useAsyncTask";
+import { useGifMakerState } from "../hooks/useGifMakerState";
 import { useObjectUrl } from "../hooks/useObjectUrl";
 import { loadImageFromFile } from "../lib/canvas/canvasUtils";
 import { renderImageToGifFrame } from "../lib/canvas/gifFrames";
@@ -17,23 +17,25 @@ import {
   computeGifCanvasSize,
   createGifWriter,
   type GifCanvasSize,
-  type GifLoopMode,
 } from "../lib/gifAnimation";
+import {
+  GIF_SIZE_OPTIONS,
+  findMaxLongEdge,
+  toGifSizeOptionValue,
+  type GifSettings,
+} from "../lib/gifMakerSettings";
+import {
+  addGifFrames,
+  beginGifEncoding,
+  clearGifFrames,
+  completeGifEncoding,
+  failGifEncoding,
+  moveGifFrame,
+  removeGifFrame,
+  updateGifSettings,
+  type GifMakerResult,
+} from "../lib/gifMakerStore";
 import { inspectGif } from "../lib/gifParse";
-
-const SIZE_OPTIONS = [
-  {
-    value: "original",
-    label: "1コマ目の原寸(長辺1024pxまで)",
-    maxLongEdge: null,
-  },
-  { value: "640", label: "長辺 640px", maxLongEdge: 640 },
-  { value: "480", label: "長辺 480px", maxLongEdge: 480 },
-  { value: "320", label: "長辺 320px", maxLongEdge: 320 },
-  { value: "240", label: "長辺 240px", maxLongEdge: 240 },
-] as const;
-
-type SizeOptionValue = (typeof SIZE_OPTIONS)[number]["value"];
 
 /**
  * スライダーで選べる表示時間の上限。GIF としては 10 秒まで指定できるが、
@@ -41,101 +43,82 @@ type SizeOptionValue = (typeof SIZE_OPTIONS)[number]["value"];
  */
 const DELAY_SLIDER_MAX_MS = 2000;
 
-interface GifSettings {
-  delayMs: number;
-  loop: GifLoopMode;
-  sizeOption: SizeOptionValue;
-  keepTransparency: boolean;
-  pixelated: boolean;
+/**
+ * 作成を開始し、終わったら結果をストアに反映する。
+ * 結果はコンポーネントではなくストアに書くので、作成中に別ツールへ移動しても失われない。
+ */
+function startGifEncoding(): void {
+  const job = beginGifEncoding();
+  if (job === null) return;
+  void createGif(
+    job.frames.map((entry) => entry.file),
+    job.settings,
+  ).then(
+    (result) => completeGifEncoding(job, result),
+    (error: unknown) => failGifEncoding(job, toErrorMessage(error)),
+  );
 }
 
-const DEFAULT_SETTINGS: GifSettings = {
-  delayMs: 200,
-  loop: "infinite",
-  sizeOption: "480",
-  keepTransparency: true,
-  pixelated: false,
-};
-
-interface GifResult {
-  blob: Blob;
-  note: string;
-}
-
-/** 複数の画像をパラパラ漫画のように並べたアニメーションGIFを作る */
+/**
+ * 複数の画像をパラパラ漫画のように並べたアニメーションGIFを作る。
+ * 状態(コマの並び・設定・結果)は gifMakerStore にあり、ツールを切り替えても残る(再読み込みで消える)。
+ */
 export function GifMakerTool(): ReactElement {
-  const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
-  const [settings, setSettings] = useState<GifSettings>(DEFAULT_SETTINGS);
-  const [result, setResult] = useState<GifResult | null>(null);
+  const { frames, settings, result, isEncoding, errorMessage, skippedNotice } =
+    useGifMakerState();
   const previewUrl = useObjectUrl(result?.blob ?? null);
-  const { isProcessing, errorMessage, run } = useAsyncTask();
-
-  // 入力や設定が変わったら、古いプレビューを見せ続けないよう結果を破棄する
-  const updateFiles = (update: (current: File[]) => File[]): void => {
-    setSelectedFiles(update);
-    setResult(null);
-  };
-  const updateSettings = (patch: Partial<GifSettings>): void => {
-    setSettings((current) => ({ ...current, ...patch }));
-    setResult(null);
-  };
-
-  const handleMove = (index: number, direction: -1 | 1): void => {
-    updateFiles((current) => {
-      const next = [...current];
-      const target = next[index];
-      next[index] = next[index + direction];
-      next[index + direction] = target;
-      return next;
-    });
-  };
-
-  const handleCreate = (): void => {
-    run(async () => {
-      setResult(await createGif(selectedFiles, settings));
-    });
-  };
-
-  const isOverLimit = selectedFiles.length > GIF_MAX_FRAMES;
+  const skippedCount =
+    skippedNotice !== null && skippedNotice.frames === frames
+      ? skippedNotice.count
+      : 0;
 
   return (
     <div className="space-y-4">
       <FileDrop
         accept="image/png,image/jpeg,image/webp"
         multiple
-        disabled={isProcessing}
-        description={`PNG / JPG / WebP(複数可・最大${GIF_MAX_FRAMES}枚)。並んだ順にコマ送りされます`}
-        onFiles={(files) => updateFiles((current) => [...current, ...files])}
+        disabled={isEncoding}
+        description={`PNG / JPG / WebP(複数可・最大${GIF_MAX_FRAMES}枚)。並んだ順にコマ送りされます。ドット絵変換の「GIFのコマに追加」からも追加できます`}
+        onFiles={(files) => addGifFrames(files, "upload")}
       />
-      <FileOrderList
-        files={selectedFiles}
-        disabled={isProcessing}
-        onMove={handleMove}
-        onRemove={(index) =>
-          updateFiles((current) => current.filter((_, i) => i !== index))
-        }
-      />
-      {isOverLimit && (
+      {skippedCount > 0 && (
         <p role="alert" className="text-sm text-danger-ink">
-          コマ数が上限({GIF_MAX_FRAMES}
-          枚)を超えています。減らしてから作成してください。
+          コマ数の上限({GIF_MAX_FRAMES}枚)を超えたため、{skippedCount}
+          枚は追加しませんでした。
         </p>
+      )}
+      <FileOrderList
+        files={frames.map((entry) => entry.file)}
+        itemKeys={frames.map((entry) => entry.id)}
+        disabled={isEncoding}
+        onMove={moveGifFrame}
+        onRemove={removeGifFrame}
+      />
+      {frames.length > 0 && (
+        <button
+          type="button"
+          disabled={isEncoding}
+          onClick={clearGifFrames}
+          className="text-sm text-muted underline hover:text-ink disabled:opacity-50"
+        >
+          コマをすべて外す
+        </button>
       )}
       <GifSettingsForm
         settings={settings}
-        disabled={isProcessing}
-        onChange={updateSettings}
+        disabled={isEncoding}
+        onChange={updateGifSettings}
       />
       <button
         type="button"
-        disabled={isProcessing || selectedFiles.length === 0 || isOverLimit}
-        onClick={handleCreate}
+        disabled={isEncoding || frames.length === 0}
+        onClick={startGifEncoding}
         className="rounded-lg bg-action-primary px-4 py-2 text-sm font-medium text-ink-inverted hover:bg-action-primary-hover disabled:opacity-50"
       >
         GIFを作成してプレビュー
       </button>
       <ToolStatus
-        isProcessing={isProcessing}
+        isProcessing={isEncoding}
         errorMessage={errorMessage}
         processingLabel="GIFを作成中…(コマ数が多いと少し時間がかかります)"
       />
@@ -197,11 +180,11 @@ function GifSettingsForm({
             value={settings.sizeOption}
             disabled={disabled}
             onChange={(event) =>
-              onChange({ sizeOption: toSizeOptionValue(event.target.value) })
+              onChange({ sizeOption: toGifSizeOptionValue(event.target.value) })
             }
             className="w-full rounded-lg border border-line-strong bg-surface px-3 py-2"
           >
-            {SIZE_OPTIONS.map((option) => (
+            {GIF_SIZE_OPTIONS.map((option) => (
               <option key={option.value} value={option.value}>
                 {option.label}
               </option>
@@ -257,12 +240,6 @@ function GifSettingsForm({
   );
 }
 
-/** select の値は文字列なので、選択肢に存在する値だけを受け付ける(未知の値は既定値に戻す) */
-function toSizeOptionValue(value: string): SizeOptionValue {
-  const matched = SIZE_OPTIONS.find((option) => option.value === value);
-  return matched?.value ?? DEFAULT_SETTINGS.sizeOption;
-}
-
 /**
  * 画像ファイルを1枚ずつ読み込んで GIF に追加し、検証済みの結果を返す。
  * 全コマの画像・ピクセルを同時に保持しないよう、読み込み→描画→減色→破棄を1枚ずつ行い、
@@ -275,7 +252,7 @@ function toSizeOptionValue(value: string): SizeOptionValue {
 async function createGif(
   files: readonly File[],
   settings: GifSettings,
-): Promise<GifResult> {
+): Promise<GifMakerResult> {
   if (files.length === 0) throw new Error("画像を追加してください");
   const writer = createGifWriter({
     delayMs: settings.delayMs,
@@ -301,11 +278,6 @@ async function createGif(
     blob: bytesToBlob(gifBytes, "image/gif"),
     note: `${canvasSize.width}×${canvasSize.height}px・${files.length}コマ`,
   };
-}
-
-function findMaxLongEdge(sizeOption: SizeOptionValue): number | null {
-  const matched = SIZE_OPTIONS.find((option) => option.value === sizeOption);
-  return matched?.maxLongEdge ?? null;
 }
 
 /** 重い同期処理の合間に描画・入力処理の機会を与える */

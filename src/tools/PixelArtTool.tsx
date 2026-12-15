@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { ReactElement } from "react";
+import { AddToGifPanel } from "../components/AddToGifPanel";
 import { CHECKER_PATTERN_CLASS } from "../components/checkerBackground";
 import { FileDrop } from "../components/FileDrop";
 import { LabeledSlider } from "../components/LabeledSlider";
@@ -618,6 +619,11 @@ export function PixelArtTool(): ReactElement {
               SVGをダウンロード(拡大しても劣化なし)
             </button>
           </div>
+          <AddToGifPanel
+            imageBlob={result.pngBlob}
+            fileName={result.fileName}
+            disabled={isProcessing}
+          />
         </div>
       )}
     </div>

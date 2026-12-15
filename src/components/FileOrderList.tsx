@@ -3,6 +3,11 @@ import { formatBytes } from "../lib/fileName";
 
 interface FileOrderListProps {
   files: readonly File[];
+  /**
+   * 各行の React key(files と同じ順・同じ長さ)。同名ファイルが並ぶ場合に行を正しく区別するために渡す。
+   * 省略時は位置とファイル名から作る
+   */
+  itemKeys?: readonly (string | number)[];
   disabled?: boolean;
   onMove: (index: number, direction: -1 | 1) => void;
   onRemove: (index: number) => void;
@@ -11,6 +16,7 @@ interface FileOrderListProps {
 /** 選択済みファイルの並び替え・削除ができる一覧(結合順・ページ順の調整用) */
 export function FileOrderList({
   files,
+  itemKeys,
   disabled = false,
   onMove,
   onRemove,
@@ -20,7 +26,7 @@ export function FileOrderList({
     <ol className="divide-y divide-line-subtle rounded-lg border border-line bg-surface">
       {files.map((file, index) => (
         <li
-          key={`${index}-${file.name}`}
+          key={itemKeys?.[index] ?? `${index}-${file.name}`}
           className="flex items-center gap-2 px-4 py-2.5"
         >
           <span className="w-6 shrink-0 text-right font-mono text-xs text-subtle">

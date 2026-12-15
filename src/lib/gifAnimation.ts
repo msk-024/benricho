@@ -1,5 +1,6 @@
 import { GIFEncoder, applyPalette, quantize } from "gifenc";
 import type { GifencFormat, GifencPalette } from "gifenc";
+import { GIF_MAX_FRAMES } from "./gifLimits";
 
 /** 1フレーム分の RGBA ピクセル(Canvas の ImageData と同じ並び) */
 export interface GifFrame {
@@ -24,8 +25,7 @@ export interface GifEncodeOptions {
  */
 export const GIF_MIN_DELAY_MS = 20;
 export const GIF_MAX_DELAY_MS = 10_000;
-/** 書き出し後の GIF サイズと処理時間が膨らみすぎないための上限 */
-export const GIF_MAX_FRAMES = 100;
+export { GIF_MAX_FRAMES };
 export const GIF_MAX_LONG_EDGE = 1024;
 const GIF_MAX_COLORS = 256;
 /** 透明とみなすアルファ値の境目(この値以下は透明、超えれば不透明として書き出す) */
