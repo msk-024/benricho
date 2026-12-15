@@ -26,6 +26,9 @@ export const IcoConvertTool = lazy(() =>
 export const PixelArtTool = lazy(() =>
   import("./PixelArtTool").then((m) => ({ default: m.PixelArtTool })),
 );
+export const GifMakerTool = lazy(() =>
+  import("./GifMakerTool").then((m) => ({ default: m.GifMakerTool })),
+);
 export const ExifRemoveTool = lazy(() =>
   import("./ExifRemoveTool").then((m) => ({ default: m.ExifRemoveTool })),
 );
