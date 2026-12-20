@@ -27,3 +27,8 @@ dist-ssr
 .claude/
 CLAUDE.md
 PLAN.md
+
+# env files（example ファイルだけはコミット可）
+.env*
+!.env.example
+!.env.local.example
