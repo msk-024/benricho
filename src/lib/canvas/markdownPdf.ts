@@ -1,7 +1,7 @@
-import DOMPurify from "dompurify";
 import html2canvas from "html2canvas";
 import { jsPDF } from "jspdf";
 import { MARKDOWN_DOCUMENT_CSS, markdownToHtmlFragment } from "../markdownHtml";
+import { sanitizeHtml } from "../sanitizeHtml";
 import { createCanvas } from "./canvasUtils";
 
 const A4_WIDTH_PT = 595.28;
@@ -35,8 +35,10 @@ export async function markdownToPdfBlob(markdown: string): Promise<Blob> {
   container.style.top = "0";
   container.style.width = `${RENDER_WIDTH_PX}px`;
   container.style.backgroundColor = "#ffffff";
+  // 中身の position:fixed 等が画面外の作業領域から抜け出して描画中のアプリを覆わないよう閉じ込める
+  container.style.contain = "paint";
   // 生HTMLをDOMへ入れる前に無害化する(XSS対策)
-  const sanitizedHtml = DOMPurify.sanitize(markdownToHtmlFragment(markdown));
+  const sanitizedHtml = sanitizeHtml(markdownToHtmlFragment(markdown));
   container.innerHTML = `<style>${MARKDOWN_DOCUMENT_CSS}</style><div class="markdown-body">${sanitizedHtml}</div>`;
   document.body.appendChild(container);
   try {

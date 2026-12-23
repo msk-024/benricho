@@ -1,4 +1,5 @@
 import { marked } from "marked";
+import type { SanitizedHtml } from "./sanitizeHtml";
 
 /**
  * Markdown を GFM として HTML 断片に変換する。
@@ -10,21 +11,31 @@ export function markdownToHtmlFragment(markdown: string): string {
 }
 
 /**
- * Markdown をスタイル込みのスタンドアロン HTML 文書に変換する。
+ * ダウンロード用 HTML に埋め込む CSP。無害化(DOMPurify)をすり抜けたものがあっても
+ * スクリプト実行・フォーム送信・外部の CSS/フォント/iframe 読み込みを止める二重の防御。
+ * 許可するのは文書内の <style> と画像のみ。画像は Markdown の ![](https://…) を表示するため
+ * 外部 URL も意図的に許可している(開いたときに画像の取得で外部へ通信は発生する)。
+ */
+export const HTML_DOCUMENT_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src * data: blob:; base-uri 'none'; form-action 'none'";
+
+/**
+ * 無害化済み HTML 断片をスタイル込みのスタンドアロン HTML 文書に包む。
  * PDF 書き出しのキャプチャでも同じ CSS を使うため、色は 16 進表記のみで記述している。
  *
- * @precondition title は文書タイトルとして使う文字列
- * @postcondition 戻り値は単体で開ける完全な HTML 文書
+ * @precondition bodyHtml は sanitizeHtml() で無害化済み(型で強制)
+ * @precondition title は文書タイトルとして使う文字列(エスケープはこの関数が行う)
+ * @postcondition 戻り値は単体で開ける完全な HTML 文書で、<head> の先頭に CSP を含む
  */
-export function markdownToHtmlDocument(
-  markdown: string,
+export function buildHtmlDocument(
+  bodyHtml: SanitizedHtml,
   title: string,
 ): string {
-  const body = markdownToHtmlFragment(markdown);
   return `<!doctype html>
 <html lang="ja">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="${HTML_DOCUMENT_CSP}">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${escapeHtml(title)}</title>
 <style>
@@ -33,7 +44,7 @@ ${MARKDOWN_DOCUMENT_CSS}
 </head>
 <body>
 <main class="markdown-body">
-${body}
+${bodyHtml}
 </main>
 </body>
 </html>

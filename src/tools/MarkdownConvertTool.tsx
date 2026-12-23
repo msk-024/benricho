@@ -1,4 +1,3 @@
-import DOMPurify from "dompurify";
 import { useMemo, useState } from "react";
 import type { ReactElement } from "react";
 import { CopyButton } from "../components/CopyButton";
@@ -11,9 +10,10 @@ import { baseName } from "../lib/fileName";
 import { markdownToDocxBlob } from "../lib/markdownDocx";
 import {
   MARKDOWN_DOCUMENT_CSS,
-  markdownToHtmlDocument,
+  buildHtmlDocument,
   markdownToHtmlFragment,
 } from "../lib/markdownHtml";
+import { sanitizeHtml } from "../lib/sanitizeHtml";
 import { decodeTextWithEncodingFallback } from "../lib/textDecode";
 
 const SAMPLE_MARKDOWN = `# 見出し1
@@ -39,8 +39,9 @@ export function MarkdownConvertTool(): ReactElement {
   const [outputBaseName, setOutputBaseName] = useState("document");
   const { isProcessing, errorMessage, run } = useAsyncTask();
 
+  // プレビュー・コピー・HTMLダウンロードはすべてこの無害化済みHTMLを使う
   const previewHtml = useMemo(
-    () => DOMPurify.sanitize(markdownToHtmlFragment(markdown)),
+    () => sanitizeHtml(markdownToHtmlFragment(markdown)),
     [markdown],
   );
 
@@ -77,7 +78,7 @@ export function MarkdownConvertTool(): ReactElement {
   const handleDownloadHtml = (): void => {
     run(async () => {
       assertNotEmpty();
-      const htmlText = markdownToHtmlDocument(markdown, outputBaseName);
+      const htmlText = buildHtmlDocument(previewHtml, outputBaseName);
       downloadBlob(
         new Blob([htmlText], { type: "text/html" }),
         `${outputBaseName}.html`,
@@ -112,8 +113,11 @@ export function MarkdownConvertTool(): ReactElement {
           <style>{MARKDOWN_DOCUMENT_CSS}</style>
           {/* 書き出し(Word/PDF/HTML)と同じ見た目を保証するプレビューのため、
               アプリのテーマに関わらず常にライト固定(リテラル)のまま */}
+          {/* contain:paint で中身を枠内に閉じ込める。Markdown 内の style 属性・アプリのクラス名・
+              <dialog> などで position:fixed や大きな z-index を指定されても、
+              枠の外(アプリ本体の画面)を覆えないようにするための防御 */}
           <div
-            className="h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white"
+            className="h-80 overflow-y-auto rounded-lg border border-slate-200 bg-white [contain:paint]"
             // DOMPurify で無害化済みのHTMLのみを流し込む
             dangerouslySetInnerHTML={{
               __html: `<div class="markdown-body">${previewHtml}</div>`,
